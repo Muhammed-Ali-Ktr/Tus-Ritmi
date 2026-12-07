@@ -14,6 +14,7 @@ window.App = (() => {
   const defaults = { mode: 'time', time: 30, words: 25, lang: 'tr', punct: false, nums: false, fx: 2, sound: false, kb: true, view: 'test', theme: 'light', layout: 'q', challenge: 'classic' };
   const settings = { ...defaults, ...store.get('settings', {}) };
   const save = () => store.set('settings', settings);
+  const updateNotice = $('#updateNotice');
   let customText = store.get('custom', 'Klavyede hızlı yazmak, düzenli pratik ve doğru parmak kullanımıyla gelişen bir beceridir. Önce doğruluğa odaklan, hız kendiliğinden gelecek.');
 
   const AMOUNTS = { time: [15, 30, 60, 120], words: [10, 25, 50, 100] };
@@ -119,55 +120,203 @@ window.App = (() => {
   let T = null;
   let wordEls = [];
   let lineH = 0, scrollY = 0;
+  const arcadeArea = $('#arcadeArea');
+  const rainBoard = $('#rainBoard');
+  const rainFloor = $('.rain-floor', rainBoard);
+  const rainToast = $('#rainToast');
+  const arcadeInput = $('#arcadeInput');
+  const arcadeTargets = $('#rainTarget');
   let arcade = null;
-  let arcadeFrame = 0, arcadeSpawnTimer = 0, arcadeLast = 0;
-  function stopArcade() { if (arcadeFrame) cancelAnimationFrame(arcadeFrame); clearInterval(arcadeSpawnTimer); arcadeFrame=0; arcadeSpawnTimer=0; }
-  function arcadeWord() { const pool=WORDS[settings.lang]||WORDS.tr; return pool[rand(pool.length)]; }
-  function spawnArcadeTarget(fixed=false) {
-    if (!arcade?.active) return;
-    const word=arcadeWord(),el=document.createElement('span'); el.className=fixed?'fall-word survival-word':'fall-word';el.textContent=word;
-    const t={el,word,x:fixed?50:8+Math.random()*82,y:fixed?44:-8,speed:fixed?0:6.5+Math.random()*1.5+Math.min(18,arcade.score*.08)};
-    el.style.left=t.x+'%';el.style.top=t.y+'%';$('#rainBoard').appendChild(el);arcade.targets.push(t);if(fixed)arcade.current=t;
+  let arcadeFrame = 0;
+
+  function stopArcade() {
+    cancelAnimationFrame(arcadeFrame);
+    arcadeFrame = 0;
   }
-  function startArcade() {
-    stopArcade();arcade={mode:settings.challenge,score:0,combo:0,lives:3,typed:'',targets:[],active:true,spawnElapsed:0};
-    document.body.classList.remove('typing');
-    const falling=arcade.mode==='falling';$('#arcadeTitle').textContent=falling?'Kelime Yağmuru':'Hayatta Kalma';
-    $('#arcadeEyebrow').textContent=falling?'ARCADE / WORD RAIN':'ARCADE / LAST STAND';
-    $('#arcadeHelp').textContent=falling?'Kelimeler zemine ulaşmadan tamamını yaz. Kaçan her kelime bir can götürür.':'Tek hedefi hatasız tamamla. Yanlış tuş can götürür; üç canla en yüksek serini yap.';
-    $('#arcadeScore').textContent='0';$('#arcadeCombo').textContent='0×';$('#arcadeLives').textContent='♥ ♥ ♥';$('#arcadeTyped').textContent='Hazır';$('#rainToast').textContent='Başlamak için yazmaya başla';
-    $('#rainBoard').classList.toggle('survival-board',!falling);$('#rainBoard').replaceChildren();
-    const lane=document.createElement('div');lane.className='rain-lane';$('#rainBoard').appendChild(lane);const floor=document.createElement('div');floor.className='rain-floor';$('#rainBoard').appendChild(floor);
-    $('#testArea').hidden=true;$('#results').hidden=true;$('#arcadeArea').hidden=false;
-    if(falling)spawnArcadeTarget();else spawnArcadeTarget(true);
-    arcadeLast=performance.now();arcadeFrame=requestAnimationFrame(arcadeLoop);
+
+  function spawnArcadeTarget() {
+    const pool = WORDS[settings.lang] || WORDS.tr;
+    const available = pool.filter(word => word !== arcade.lastWord && !arcade.targets.some(target => target.word === word));
+    const words = available.length ? available : pool;
+    const word = words[rand(words.length)];
+    const el = document.createElement('span');
+    el.className = arcade.falling ? 'fall-word rain-word' : 'fall-word survival-word';
+    el.textContent = word;
+    if (arcade.falling) el.style.setProperty('--lane', (10 + Math.random() * 80) + '%');
+    arcadeTargets.appendChild(el);
+    arcade.targets.push({ el, word, y: 0, speed: 6.5 + Math.random() * 1.5 + Math.min(18, arcade.score * .08) });
+    arcade.lastWord = word;
   }
-  function arcadeMistake(t) { if(!arcade?.active)return;arcade.lives--;arcade.combo=0;arcade.typed='';if(t&&t.el.isConnected)t.el.textContent=t.word;$('#arcadeLives').textContent='♥ '.repeat(Math.max(0,arcade.lives))+'♡ '.repeat(Math.max(0,3-arcade.lives));$('#arcadeCombo').textContent='0×';$('#rainToast').textContent='HATA!';const b=$('#rainBoard');b.classList.remove('arcade-hit');void b.offsetWidth;b.classList.add('arcade-hit');if(t&&t.el.isConnected)FX.mistakeEl(t.el,18);if(arcade.lives<=0)finishArcade(); }
-  function arcadeKey(ch) {
-    if(!arcade?.active)return;if(ch==='Escape'||ch==='Tab'){newTest();return;}if(ch==='Backspace'){arcade.typed=arcade.typed.slice(0,-1);return;}if(ch.length!==1||ch===' ')return;
-    const input=arcade.typed+ch.toLocaleLowerCase('tr');
-    if(arcade.mode==='survival'){
-      const t=arcade.current;
-      if(!t||!t.word.toLocaleLowerCase('tr').startsWith(input)){arcadeMistake(t);return;}
-      arcade.typed=input;
-      if(input===t.word.toLocaleLowerCase('tr')){
-        FX.hitEl(t.el,'ok',{strength:1.6});
-        t.el.classList.add('word-cleared');
-        arcade.score+=10+Math.min(20,arcade.combo);arcade.combo++;
-        arcade.typed='';arcade.current=null;arcade.targets=[];
-        $('#arcadeScore').textContent=arcade.score;$('#arcadeCombo').textContent=arcade.combo+'×';$('#rainToast').textContent='SERİ!';
-        t.el.remove();spawnArcadeTarget(true);
+
+  function updateArcadeHud() {
+    $('#arcadeScore').textContent = arcade.score;
+    $('#arcadeCombo').textContent = arcade.combo + '×';
+    $('#arcadeLives').textContent = '♥ '.repeat(arcade.lives) + '♡ '.repeat(3 - arcade.lives);
+  }
+
+  function showArcadeInput() {
+    arcadeInput.value = arcade.typed;
+    for (const { el, word } of arcade.targets) {
+      const matching = arcade.typed && word.startsWith(arcade.typed);
+      el.classList.toggle('targeting', Boolean(matching));
+      if (matching) {
+        const prefix = document.createElement('span');
+        prefix.className = 'arcade-prefix';
+        prefix.textContent = word.slice(0, arcade.typed.length);
+        el.replaceChildren(prefix, word.slice(arcade.typed.length));
+      } else {
+        el.textContent = word;
       }
+    }
+  }
+
+  function startArcade() {
+    const mode = settings.challenge;
+    const falling = mode === 'falling';
+    arcade = { mode, falling, score: 0, combo: 0, lives: 3, typed: '', targets: [], active: true,
+      elapsed: 0, lastFrame: 0, correctKeys: 0, totalKeys: 0 };
+    document.body.classList.remove('typing');
+    $('#arcadeTitle').textContent = falling ? 'Kelime Yağmuru' : 'Hayatta Kalma';
+    $('#arcadeEyebrow').textContent = falling ? 'ARCADE / WORD RAIN' : 'ARCADE / LAST STAND';
+    $('#arcadeHelp').textContent = falling
+      ? 'Kelimeleri zemine ulaşmadan tamamla. Her kaçan kelime bir can götürür.'
+      : 'Ekrandaki kelimeyi tamamla. Her yanlış harf bir can götürür ve kelimeyi baştan yazarsın.';
+    rainBoard.classList.remove('arcade-hit');
+    rainFloor.hidden = !falling;
+    arcadeTargets.replaceChildren();
+    $('#testArea').hidden = true;
+    $('#results').hidden = true;
+    arcadeArea.hidden = false;
+    arcadeInput.disabled = false;
+    rainToast.textContent = falling ? 'İlk harfle yağmur başlar' : '';
+    updateArcadeHud();
+    spawnArcadeTarget();
+    showArcadeInput();
+    focusInput();
+  }
+
+  function arcadeMistake(message) {
+    arcade.lives--;
+    arcade.combo = 0;
+    updateArcadeHud();
+    rainToast.textContent = message;
+    rainBoard.classList.remove('arcade-hit');
+    void rainBoard.offsetWidth;
+    rainBoard.classList.add('arcade-hit');
+    Sound.bad();
+    if (!arcade.lives) finishArcade();
+  }
+
+  function removeArcadeTarget(target) {
+    target.el.remove();
+    arcade.targets.splice(arcade.targets.indexOf(target), 1);
+  }
+
+  function arcadeKey(ch) {
+    if (!arcade?.active) return;
+    if (ch === 'Backspace') {
+      arcade.typed = arcade.typed.slice(0, -1);
+      showArcadeInput();
       return;
     }
-    const t=arcade.targets.find(x=>x.word.toLocaleLowerCase('tr').startsWith(input));if(!t){arcadeMistake();return;}arcade.typed=input;t.el.classList.add('targeting');if(input===t.word.toLocaleLowerCase('tr')){FX.hitEl(t.el,'ok',{strength:1.6});t.el.remove();arcade.targets=arcade.targets.filter(x=>x!==t);arcade.score+=10+Math.min(20,arcade.combo++);arcade.typed='';$('#arcadeScore').textContent=arcade.score;$('#arcadeCombo').textContent=arcade.combo+'×';$('#rainToast').textContent='VURDUN!';}
+    if (ch.length !== 1 || /\s/.test(ch)) return;
+    if (arcade.falling && !arcadeFrame) {
+      rainToast.textContent = '';
+      arcade.lastFrame = performance.now();
+      arcadeFrame = requestAnimationFrame(arcadeLoop);
+    }
+
+    const typed = arcade.typed + ch.toLocaleLowerCase(settings.lang === 'tr' ? 'tr' : 'en');
+    const matching = arcade.targets.filter(target => target.word.startsWith(typed));
+    arcade.totalKeys++;
+    if (!matching.length) {
+      if (arcade.falling) {
+        rainToast.textContent = 'Yanlış harf';
+        showArcadeInput();
+        return;
+      }
+      arcade.typed = '';
+      showArcadeInput();
+      arcadeMistake('Yanlış harf');
+      return;
+    }
+
+    arcade.correctKeys++;
+    arcade.typed = typed;
+    const completed = matching.find(target => target.word === typed);
+    if (completed) {
+      FX.hitEl(completed.el, 'ok', { strength: 1.6 });
+      Sound.word();
+      removeArcadeTarget(completed);
+      arcade.score += 10 + Math.min(20, arcade.combo);
+      arcade.combo++;
+      arcade.typed = '';
+      if (!arcade.targets.length) {
+        spawnArcadeTarget();
+        arcade.elapsed = 0;
+      }
+      updateArcadeHud();
+      rainToast.textContent = 'Kelime tamamlandı';
+    }
+    showArcadeInput();
   }
-  function arcadeLoop(now){if(!arcade?.active)return;const elapsed=Math.min(now-arcadeLast,50),dt=elapsed/1000;arcadeLast=now;if(arcade.mode==='falling'){arcade.spawnElapsed+=elapsed;const spawnEvery=Math.max(1300,4600-arcade.score*20);if(arcade.spawnElapsed>=spawnEvery&&arcade.targets.length<8){spawnArcadeTarget();arcade.spawnElapsed=0;}arcade.targets.slice().forEach(t=>{t.y+=t.speed*dt;t.el.style.top=t.y+'%';if(t.y>88){t.el.remove();arcade.targets=arcade.targets.filter(x=>x!==t);arcadeMistake();}});}arcadeFrame=requestAnimationFrame(arcadeLoop);}
-  function finishArcade(){if(!arcade?.active)return;arcade.active=false;stopArcade();const rows=store.get('scores',[]);rows.push({name:store.get('playerName','Oyuncu'),wpm:arcade.score,acc:100,challenge:arcade.mode,layout:settings.layout,date:Date.now()});rows.sort((a,b)=>b.wpm-a.wpm);store.set('scores',rows.slice(0,50));$('#rainToast').textContent=`OYUN BİTTİ · ${arcade.score} PUAN`;$('#arcadeHelp').textContent=`Skorun ${arcade.score}. Yeniden başlat veya skor tablosuna göz at.`;}
+
+  function arcadeLoop(now) {
+    if (!arcade?.active) return;
+    const elapsed = Math.min(now - arcade.lastFrame, 50);
+    arcade.lastFrame = now;
+    if (settings.view === 'test' && !dlg.open && !document.hidden) {
+      arcade.elapsed += elapsed;
+      const spawnEvery = Math.max(1300, 4600 - arcade.score * 20);
+      if (arcade.elapsed >= spawnEvery && arcade.targets.length < 8) {
+        spawnArcadeTarget();
+        arcade.elapsed = 0;
+      }
+      for (const target of [...arcade.targets]) {
+        target.y += target.speed * elapsed / 1000;
+        target.el.style.top = target.y + '%';
+        if (target.el.offsetTop + target.el.offsetHeight < rainFloor.offsetTop) continue;
+        removeArcadeTarget(target);
+        if (arcade.typed && !arcade.targets.some(({ word }) => word.startsWith(arcade.typed))) {
+          arcade.typed = '';
+          showArcadeInput();
+        }
+        arcadeMistake('Kelime kaçtı');
+        if (!arcade.active) return;
+      }
+      if (!arcade.targets.length) {
+        spawnArcadeTarget();
+        arcade.elapsed = 0;
+      }
+    }
+    arcadeFrame = requestAnimationFrame(arcadeLoop);
+  }
+
+  function finishArcade() {
+    arcade.active = false;
+    stopArcade();
+    arcadeInput.disabled = true;
+    $('#btnArcadeRestart').focus({ preventScroll: true });
+    const rows = store.get('scores', []);
+    const acc = arcade.totalKeys ? Math.round(100 * arcade.correctKeys / arcade.totalKeys) : 0;
+    rows.push({ name: store.get('playerName', 'Oyuncu'), wpm: arcade.score, acc,
+      challenge: arcade.mode, layout: settings.layout, date: Date.now() });
+    rows.sort((a, b) => b.wpm - a.wpm);
+    store.set('scores', rows.slice(0, 50));
+    rainToast.textContent = `Oyun bitti · ${arcade.score} puan`;
+    $('#arcadeHelp').textContent = 'Tekrar oynamak için oyunu yeniden başlat.';
+  }
 
   function newTest(repeat = false) {
     if (T) clearInterval(T.iv);
-    stopArcade();if(settings.challenge==='falling'||settings.challenge==='survival'){startArcade();return;}$('#arcadeArea').hidden=true;
+    stopArcade();
+    if (settings.challenge === 'falling' || settings.challenge === 'survival') {
+      T = null;
+      startArcade();
+      return;
+    }
+    arcade = null;
+    arcadeArea.hidden = true;
     const words = repeat && T ? T.words.slice() : buildWords();
     T = {
       words, inputs: [''], wi: 0,
@@ -700,7 +849,11 @@ window.App = (() => {
 
   /* ---------- Odak ---------- */
   function focusInput() {
-    if (settings.view !== 'test' || dlg.open) return;
+    if (settings.view !== 'test' || dlg.open || updateNotice.open) return;
+    if (!arcadeArea.hidden) {
+      if (arcade?.active) arcadeInput.focus({ preventScroll: true });
+      return;
+    }
     input.focus({ preventScroll: true });
     wrap.classList.remove('blurred');
   }
@@ -713,17 +866,33 @@ window.App = (() => {
     const v = input.value;
     input.value = '';
     if (!v || settings.view !== 'test') return;
-    if (settings.challenge === 'falling' || settings.challenge === 'survival') { for (const ch of v) arcadeKey(ch); return; }
+    if (arcade) return;
     for (const ch of v) typeChar(ch);
+  });
+
+  rainBoard.addEventListener('click', focusInput);
+  arcadeInput.addEventListener('input', (e) => {
+    if (e.isComposing || !arcade?.active) return;
+    if (e.inputType === 'deleteContentBackward') {
+      arcadeKey('Backspace');
+    } else if (e.inputType === 'insertText' || e.inputType === 'insertCompositionText') {
+      for (const ch of e.data || '') arcadeKey(ch);
+    }
+    arcadeInput.value = arcade.typed;
   });
 
   /* ---------- Klavye olayları ---------- */
   document.addEventListener('keydown', (e) => {
-    if (dlg.open) return;
+    if (dlg.open || updateNotice.open) return;
     if (settings.view === 'guide') { window.Guide && Guide.handle(e); return; }
-    if (settings.view === 'test' && (settings.challenge === 'falling' || settings.challenge === 'survival')) {
-      if (e.key === 'Tab' || e.key === 'Escape' || e.key === 'Backspace' || e.key.length === 1) {
-        e.preventDefault(); arcadeKey(['Tab','Escape','Backspace'].includes(e.key) ? e.key : kb.characterFromEvent(e));
+    if (settings.view === 'test' && arcade) {
+      if (e.isComposing || (e.ctrlKey && !e.altKey) || e.metaKey) return;
+      if (e.key === 'Escape') { e.preventDefault(); newTest(); return; }
+      const tag = e.target.tagName;
+      if (tag === 'TEXTAREA' || (tag === 'INPUT' && e.target !== arcadeInput)) return;
+      if (arcade.active && (e.key === 'Backspace' || (e.key.length === 1 && e.key !== ' '))) {
+        e.preventDefault();
+        arcadeKey(e.key === 'Backspace' ? e.key : kb.characterFromEvent(e));
       }
       return;
     }
@@ -762,7 +931,10 @@ window.App = (() => {
     $('#scoreEmpty').hidden = rows.length > 0;
     rows.forEach((s, i) => {
       const tr = document.createElement('tr');
-      [String(i + 1), s.name || 'Oyuncu', ({ classic: 'Klasik', sprint: 'Sprint 15 sn', endurance: 'Dayanıklılık' })[s.challenge] || s.challenge, (s.layout || 'q').toUpperCase(), `${s.wpm} WPM`, `${s.acc}%`, new Date(s.date).toLocaleDateString('tr-TR')].forEach((value) => {
+      const labels = { classic: 'Klasik', sprint: 'Sprint 15 sn', endurance: 'Dayanıklılık',
+        falling: 'Kelime Yağmuru', survival: 'Hayatta Kalma' };
+      const unit = s.challenge === 'falling' || s.challenge === 'survival' ? 'puan' : 'WPM';
+      [String(i + 1), s.name || 'Oyuncu', labels[s.challenge] || s.challenge, (s.layout || 'q').toUpperCase(), `${s.wpm} ${unit}`, `${s.acc}%`, new Date(s.date).toLocaleDateString('tr-TR')].forEach((value) => {
         const td = document.createElement('td'); td.textContent = value; tr.appendChild(td);
       });
       body.appendChild(tr);
@@ -793,9 +965,11 @@ window.App = (() => {
       requestAnimationFrame(() => { measure(); updateCaret(); focusInput(); });
     } else if (v === 'guide') {
       input.blur();
+      arcadeInput.blur();
       window.Guide && Guide.activate();
     } else {
       input.blur();
+      arcadeInput.blur();
       renderScores();
     }
   }
@@ -807,5 +981,16 @@ window.App = (() => {
   newTest();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (T && !T.started) { measure(); updateCaret(); } });
 
-  return { settings, Sound, setView, store, onReady: () => setView(settings.view) };
+  function onReady() {
+    setView(settings.view);
+    const release = updateNotice.dataset.release;
+    if (store.get('dismissedRelease', '') === release) return;
+    updateNotice.addEventListener('close', () => {
+      store.set('dismissedRelease', release);
+      focusInput();
+    }, { once: true });
+    updateNotice.showModal();
+  }
+
+  return { settings, Sound, setView, store, onReady };
 })();

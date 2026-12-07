@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=arcade-update-1">
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -118,8 +118,8 @@
 
       <section class="arcade" id="arcadeArea" hidden aria-label="Yazma oyunu">
         <div class="arcade-head"><div><p class="eyebrow" id="arcadeEyebrow">ARCADE / WORD RAIN</p><h1 id="arcadeTitle">Kelime Yağmuru</h1><p id="arcadeHelp">Kelimeler zemine ulaşmadan tamamını yaz. Düşen her kelime bir can götürür.</p></div><div class="arcade-hud"><span>SKOR <b id="arcadeScore">0</b></span><span>COMBO <b id="arcadeCombo">0×</b></span><span>CAN <b id="arcadeLives">♥ ♥ ♥</b></span></div></div>
-        <div class="rain-board" id="rainBoard" tabindex="0"><div class="rain-lane" aria-hidden="true"></div><div class="rain-target" id="rainTarget"></div><div class="rain-floor"></div><div class="rain-toast" id="rainToast" aria-live="polite">Başlamak için yazmaya başla</div></div>
-        <div class="arcade-bottom"><span id="arcadeTyped">Hazır</span><button class="btn" id="btnArcadeRestart">Oyunu yeniden başlat</button></div>
+        <div class="rain-board" id="rainBoard"><div class="rain-lane" aria-hidden="true"></div><div id="rainTarget"></div><div class="rain-floor"></div><div class="rain-toast" id="rainToast" role="status"></div></div>
+        <div class="arcade-bottom"><input id="arcadeInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Kelimeyi yaz" placeholder="Kelimeyi yaz"><button class="btn" id="btnArcadeRestart">Oyunu yeniden başlat</button></div>
       </section>
 
       <!-- Sonuçlar -->
@@ -240,7 +240,7 @@
     <section class="view scores-view" id="view-scores" hidden>
       <div class="scores-head"><div><p class="eyebrow">PERSONAL BESTS / LOCAL ARCADE</p><h1>Skor Tablosu</h1><p>Rekorların bu cihazda saklanır. Bir isim belirle ve en iyi koşularını sırala.</p></div><label class="player-name">Oyuncu adı<input id="playerName" maxlength="18" placeholder="Oyuncu" autocomplete="nickname"></label></div>
       <div class="score-filters" id="scoreFilters"><button data-filter="all" class="active">Tümü</button><button data-filter="q">Q klavye</button><button data-filter="f">F klavye</button></div>
-      <div class="score-table-wrap"><table class="score-table"><thead><tr><th>#</th><th>Oyuncu</th><th>Mod</th><th>Düzen</th><th>WPM</th><th>Doğruluk</th><th>Tarih</th></tr></thead><tbody id="scoreRows"></tbody></table><div class="score-empty" id="scoreEmpty">Henüz skor yok. Bir test tamamla ve ilk rekorunu buraya taşı.</div></div>
+      <div class="score-table-wrap"><table class="score-table"><thead><tr><th>#</th><th>Oyuncu</th><th>Mod</th><th>Düzen</th><th>Skor</th><th>Doğruluk</th><th>Tarih</th></tr></thead><tbody id="scoreRows"></tbody></table><div class="score-empty" id="scoreEmpty">Henüz skor yok. Bir test tamamla ve ilk rekorunu buraya taşı.</div></div>
     </section>
   </main>
 
@@ -273,12 +273,24 @@
     </form>
   </dialog>
 
+  <dialog id="updateNotice" class="dialog update-notice" aria-labelledby="updateNoticeTitle" data-release="arcade-update-1">
+    <form method="dialog">
+      <button class="update-close" type="submit" aria-label="Güncelleme bildirimini kapat" autofocus>×</button>
+    </form>
+    <h2 id="updateNoticeTitle">Oyun modları güncellendi</h2>
+    <ul>
+      <li><strong>Kelime Yağmuru</strong> ilk harfi yazdığında başlar. Sadece bir kelimeyi tamamlamadan sınırı geçmesine izin verirsen can kaybedersin.</li>
+      <li><strong>Hayatta Kalma</strong> tamamladığın her kelimeden sonra yeni bir hedef verir. Yanlış harf bir can götürür ve kelimeyi baştan yazarsın.</li>
+    </ul>
+    <p>Her iki modda da yazdığın harfleri oyun alanında takip edebilirsin.</p>
+  </dialog>
+
   <canvas id="fx" aria-hidden="true"></canvas>
 
   <script src="js/words.js"></script>
   <script src="js/fx.js"></script>
   <script src="js/keyboard.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/app.js?v=arcade-update-1"></script>
   <script src="js/guide.js"></script>
 </body>
 </html>
